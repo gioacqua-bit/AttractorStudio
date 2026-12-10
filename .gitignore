@@ -1,0 +1,8 @@
+/target/
+/dist/
+/found*/
+*.mp4
+*.parts/
+*.log
+# renders written into the working tree
+/*.png
