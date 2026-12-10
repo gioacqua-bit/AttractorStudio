@@ -85,6 +85,7 @@ struct Studio {
     vol_white: f32,
     vol_dirty: bool,
     search_randomness: f64,
+    export_log_iters: f64,
     search_log2: u32,
     gallery: Vec<(Vec<f64>, egui::TextureHandle, f64)>,
     history: Vec<Vec<f64>>,
@@ -206,6 +207,7 @@ impl Studio {
             vol_white: 4.0,
             vol_dirty: true,
             search_randomness: 0.3,
+            export_log_iters: 8.0,
             search_log2: 12,
             gallery: Vec::new(),
             history: Vec::new(),
@@ -424,8 +426,15 @@ impl Studio {
             .live
             .as_ref()
             .ok_or_else(|| anyhow!("nothing rendered"))?;
-        let acc = l.ens.accumulated(&self.gpu)?;
-        let rgb = modes::develop(&acc, l.size.0, l.size.1, l.ens.layout, &self.project.render);
+        // Volume modes: the accumulation is a 3D grid; the image is the
+        // volume renderer's output (what is on screen).
+        let rgb = match &l.vol {
+            Some(v) => v.read_rgb16(&self.gpu)?,
+            None => {
+                let acc = l.ens.accumulated(&self.gpu)?;
+                modes::develop(&acc, l.size.0, l.size.1, l.ens.layout, &self.project.render)
+            }
+        };
         let out = self
             .save_dialog("PNG image", "png")
             .ok_or_else(|| anyhow!("cancelled"))?;
@@ -438,7 +447,12 @@ impl Studio {
 
     /// Save dialog starting next to the current project when that folder is
     /// writable (not, e.g., the examples under Program Files).
+    /// `ATTRACTOR_STUDIO_SAVE_AS=<path>` (without extension) skips the dialog;
+    /// used for scripted tests.
     fn save_dialog(&self, what: &str, ext: &str) -> Option<PathBuf> {
+        if let Ok(p) = std::env::var("ATTRACTOR_STUDIO_SAVE_AS") {
+            return Some(PathBuf::from(p).with_extension(ext));
+        }
         let cur = Path::new(&self.path);
         let stem = cur
             .file_stem()
@@ -571,6 +585,8 @@ impl Studio {
             .arg("-o")
             .arg(&out)
             .args(["--codec", &self.codec])
+            .arg("--iterations")
+            .arg(format!("{:e}", 10f64.powf(self.export_log_iters)))
             .stdout(std::fs::File::create(&log)?)
             .stderr(std::fs::File::create(&log)?.try_clone()?);
         #[cfg(windows)]
@@ -601,12 +617,29 @@ impl Studio {
             .default_open(self.project.timeline.is_some())
             .show(ui, |ui| {
                 if self.project.timeline.is_none() {
+                    ui.label(
+                        egui::RichText::new(
+                            "A timeline turns the current view into a video: store \"keys\" \
+                             (parameter values, camera) at chosen times; the video moves \
+                             smoothly between them.",
+                        )
+                        .small(),
+                    );
                     if ui.button("Create timeline").clicked() {
                         self.project.timeline = Some(Timeline::default());
                     }
                     return;
                 }
                 let mut tl = self.project.timeline.take().unwrap();
+                ui.label(
+                    egui::RichText::new(
+                        "1. Move the time slider.  2. Change parameters or drag the view.  \
+                         3. Press Key parameters / Key camera.  Repeat at other times; \
+                         values in between are interpolated.  Play previews, Export video \
+                         renders the file.",
+                    )
+                    .small(),
+                );
                 ui.horizontal(|ui| {
                     ui.label("duration s");
                     ui.add(
@@ -669,7 +702,11 @@ impl Studio {
                     {
                         self.playing = !self.playing;
                     }
-                    if ui.button("Key parameters").clicked() {
+                    if ui
+                        .button("Key parameters")
+                        .on_hover_text("Store all equation parameters at the current time")
+                        .clicked()
+                    {
                         for (i, v) in self.params.iter().enumerate() {
                             let name = self
                                 .project
@@ -682,14 +719,25 @@ impl Studio {
                             tl.set_key(&format!("param:{name}"), t, vec![*v]);
                         }
                     }
-                    if ui.button("Key camera").clicked() {
+                    if ui
+                        .button("Key camera")
+                        .on_hover_text("Store the view (rotation and zoom) at the current time")
+                        .clicked()
+                    {
                         let q = self.project.camera.rotation;
                         tl.set_key("camera.rotation", t, q.to_vec());
                         tl.set_key("camera.zoom", t, vec![self.project.camera.zoom]);
                     }
                 });
                 ui.horizontal(|ui| {
-                    if ui.button("Validate path").clicked() {
+                    if ui
+                        .button("Validate path")
+                        .on_hover_text(
+                            "Check that the attractor stays chaotic along the whole timeline \
+                             (green strip under the slider) or collapses / escapes (red)",
+                        )
+                        .clicked()
+                    {
                         self.project.timeline = Some(tl.clone());
                         self.validate_path();
                     }
@@ -698,6 +746,49 @@ impl Studio {
                         self.validity.clear();
                     }
                 });
+                ui.separator();
+                ui.label("Video export");
+                ui.horizontal(|ui| {
+                    ui.label("size");
+                    ui.add(
+                        egui::DragValue::new(&mut self.project.render.width)
+                            .range(64..=7680)
+                            .speed(8.0),
+                    );
+                    ui.label("×");
+                    ui.add(
+                        egui::DragValue::new(&mut self.project.render.height)
+                            .range(64..=4320)
+                            .speed(8.0),
+                    );
+                    for (name, w, h) in [("720p", 1280, 720), ("1080p", 1920, 1080)] {
+                        if ui.small_button(name).clicked() {
+                            self.project.render.width = w;
+                            self.project.render.height = h;
+                        }
+                    }
+                });
+                ui.add(
+                    egui::Slider::new(&mut self.export_log_iters, 6.0..=10.0)
+                        .text("iterations per frame (log10)"),
+                )
+                .on_hover_text(
+                    "More iterations: less grain, slower export. 8 (1e8) is a good start.",
+                );
+                let frames = (tl.duration * tl.fps).round() as u64;
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{frames} frames, {:.1e} iterations in total",
+                        frames as f64 * 10f64.powf(self.export_log_iters)
+                    ))
+                    .small(),
+                );
+                if tl.tracks.is_empty() {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(220, 170, 60),
+                        "No keys yet: the video would show a still image.",
+                    );
+                }
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("codec")
                         .selected_text(self.codec.as_str())
@@ -708,7 +799,12 @@ impl Studio {
                         });
                     let busy = self.export.is_some();
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Export video"))
+                        .add_enabled(!busy, egui::Button::new("Export video…"))
+                        .on_hover_text(
+                            "Choose the .mp4 file; the project (.toml) and a log (.log) are \
+                             written beside it. Needs ffmpeg. x265: HEVC on the CPU; qsv: HEVC \
+                             on the Intel GPU (faster); av1: smallest files, slowest.",
+                        )
                         .clicked()
                     {
                         self.project.timeline = Some(tl.clone());
@@ -1451,6 +1547,9 @@ impl eframe::App for Studio {
         let dt = now.duration_since(self.last).as_secs_f32() * 1000.0;
         self.last = now;
         self.frame_ms = 0.9 * self.frame_ms + 0.1 * dt.min(1000.0);
+        // The footer is drawn before the controls; a status set later in the
+        // frame (e.g. export finished) needs one more frame to appear.
+        let status_before = self.status.clone();
         egui::Panel::left("controls")
             .resizable(true)
             .default_size(320.0)
@@ -1499,10 +1598,42 @@ impl eframe::App for Studio {
             self.capture = None;
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
+        if self.status != status_before {
+            ui.ctx().request_repaint();
+        }
     }
 }
 
+/// Release builds on Windows have no console: report panics in a dialog and
+/// in `attractor-studio-crash.txt` in the temporary folder.
+fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default(info);
+        let bt = std::backtrace::Backtrace::force_capture();
+        let report = format!(
+            "Attractor Studio {} crashed.\n\n{info}\n\nBacktrace:\n{bt}",
+            env!("CARGO_PKG_VERSION")
+        );
+        let file = std::env::temp_dir().join("attractor-studio-crash.txt");
+        let saved = std::fs::write(&file, &report).is_ok();
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("Attractor Studio")
+            .set_description(format!(
+                "Attractor Studio stopped because of an internal error:\n\n{info}{}",
+                if saved {
+                    format!("\n\nA report was written to\n{}", file.display())
+                } else {
+                    String::new()
+                }
+            ))
+            .show();
+    }));
+}
+
 fn main() {
+    install_panic_hook();
     if let Err(e) = run() {
         let msg = format!("{e:#}");
         eprintln!("error: {msg}");

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- Fix: *Save PNG…* in Solid and Volumetric mode closed the program; it now
+  saves the rendered image.
+- Errors that stop the program now show a message and write
+  `attractor-studio-crash.txt` to the temporary folder.
+- Timeline panel: short guide, tooltips, video size and iterations per frame
+  (independent of the still-image setting), frame count; the status line
+  shows when an export finishes.
+
 ## 0.1.0 (unreleased)
 
 First release.

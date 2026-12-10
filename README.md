@@ -135,7 +135,9 @@ Requires ffmpeg on the PATH (or `--ffmpeg <path>`).
 
 In the viewer, the *Timeline* panel scrubs and plays the timeline, keys the
 current parameters or camera at the current time, checks the path (green/red
-strip under the slider) and starts an export with the chosen codec: it asks
+strip under the slider) and starts an export with the chosen codec, at the
+size and iterations per frame set under *Video export* (the frame count and
+total iterations are shown there): it asks
 for the video file, writes the project and a log (`.toml`, `.log`) beside it
 and shows the encoder's progress in the status line.
 
