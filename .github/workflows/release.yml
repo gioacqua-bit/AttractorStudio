@@ -1,0 +1,91 @@
+name: Release
+
+# Push a tag "v<version>" (matching the version in Cargo.toml) to build the
+# Windows installer and portable zip and publish them as a GitHub release.
+# Run manually (Actions > Release > Run workflow) to build the same files as a
+# workflow artifact without publishing anything.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $crate = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).packages |
+            Where-Object name -eq 'attractor-app' | Select-Object -First 1 -ExpandProperty version
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}".TrimStart('v')
+            if ($tag -ne $crate) { throw "Tag v$tag does not match the Cargo.toml version $crate" }
+          }
+          "version=$crate" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: cargo build --profile dist --locked -p attractor-app -p attractor-cli
+
+      - name: Stage files
+        shell: pwsh
+        run: |
+          $stage = "target\stage"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item target\dist\attractor-studio.exe, target\dist\attractor.exe $stage
+          Copy-Item -Recurse examples "$stage\examples"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE, CHANGELOG.md $stage
+          cargo about generate -c installer\about.toml installer\about.hbs -o "$stage\THIRD-PARTY-LICENSES.html"
+          & "$stage\attractor.exe" families
+
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" "/DStage=$PWD\target\stage" "/O$PWD\dist" installer\attractor-studio.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Portable zip and checksums
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          Compress-Archive -Path target\stage\* -DestinationPath "dist\AttractorStudio-$v-windows-x64-portable.zip"
+          Get-ChildItem dist -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding ascii dist\SHA256SUMS.txt
+          Get-ChildItem dist
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AttractorStudio-${{ steps.version.outputs.version }}-windows-x64
+          path: dist/*
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Attractor Studio ${{ steps.version.outputs.version }}
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
