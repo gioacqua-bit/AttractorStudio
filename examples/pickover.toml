@@ -1,0 +1,11 @@
+# Pickover, the starting point suggested in the Chaoscope manual.
+[equation]
+family = "pickover"
+params = [1.0, 1.8, 0.71, 1.51]
+
+[camera]
+rotation = [0.2, 0.3, 0.0, 0.93]
+
+[render]
+iterations = 1e9
+gradient = "ice"

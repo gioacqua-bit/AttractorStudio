@@ -1,0 +1,17 @@
+# Lorenz (1963): sigma = 10, rho = 28, beta = 8/3, Euler step 0.005.
+[info]
+title = "Lorenz, classic parameters"
+
+[equation]
+family = "lorenz"
+params = [10.0, 28.0, 2.6666667, 0.005]
+
+[camera]
+rotation = [-0.7071068, 0.0, 0.0, 0.7071068]  # -90 degrees about x: the x-z plane, z up
+
+[render]
+iterations = 1e9
+gradient = "ember"
+
+[render.tone]
+exposure = 0.15

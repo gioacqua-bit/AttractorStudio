@@ -1,0 +1,23 @@
+# A user-defined equation: the Aizawa attractor, integrated with explicit Euler.
+[info]
+title = "Aizawa (custom equation)"
+
+[equation]
+family = "custom"
+source = """
+param a, b, c, d, e, f, dt
+let dx = (z - b)*x - d*y
+let dy = d*x + (z - b)*y
+let dz = c + a*z - z^3/3 - (x*x + y*y)*(1 + e*z) + f*z*x^3
+x' = x + dt*dx
+y' = y + dt*dy
+z' = z + dt*dz
+"""
+params = [0.95, 0.7, 0.6, 3.5, 0.25, 0.1, 0.01]
+
+[camera]
+rotation = [-0.42, 0.0, 0.0, 0.9075]
+
+[render]
+iterations = 1e9
+gradient = "spectral"

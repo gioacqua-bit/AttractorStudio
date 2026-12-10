@@ -1,0 +1,11 @@
+# Field and Golubitsky's "halloween" symmetric icon (n = 7).
+[equation]
+family = "icon"
+params = [7.0, 1.0, -0.1, -2.08, 0.167, 0.0]
+
+[render]
+iterations = 1e9
+gradient = "nebula"
+
+[render.tone]
+gamma = 1.2

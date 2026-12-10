@@ -1,0 +1,13 @@
+[package]
+name = "attractor-core"
+description = "Equation language, built-in attractor families, CPU reference, project format and Chaoscope import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+toml.workspace = true
+rayon.workspace = true
+thiserror.workspace = true

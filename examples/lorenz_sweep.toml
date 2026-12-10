@@ -1,0 +1,35 @@
+# Video example: rho sweeps from 28 to 45 while the camera turns 90 degrees.
+# attractor validate examples/lorenz_sweep.toml
+# attractor video examples/lorenz_sweep.toml --codec x265
+[info]
+title = "Lorenz, rho sweep"
+
+[equation]
+family = "lorenz"
+params = [10.0, 28.0, 2.6666667, 0.005]
+
+[camera]
+rotation = [-0.7071068, 0.0, 0.0, 0.7071068]
+
+[render]
+width = 1280
+height = 720
+iterations = 2e8
+gradient = "ember"
+
+[render.tone]
+exposure = 0.3
+
+[timeline]
+fps = 30
+duration = 6
+shutter = 0.5
+subframes = 4
+
+[[timeline.tracks]]
+target = "param:b"
+keys = [{ t = 0, v = [28.0] }, { t = 6, v = [45.0] }]
+
+[[timeline.tracks]]
+target = "camera.yaw"
+keys = [{ t = 0, v = [0.0] }, { t = 6, v = [90.0], ease = "linear" }]
