@@ -277,18 +277,11 @@ pub fn import(src: &str, chaoscope_look: bool) -> Result<Project, ImportError> {
         if let Some(c) = grads.get("color")
             && c.len() >= 8
         {
-            render.stops = Some(
-                c.chunks_exact(4)
-                    .map(|q| [q[0], q[1], q[2], q[3]])
-                    .collect(),
-            );
+            render.stops = Some(c.as_chunks::<4>().0.to_vec());
         }
         // Light / Plasma: speed and angle gradients.
-        let to_stops = |c: &Vec<f64>| -> Vec<crate::tonemap::Stop> {
-            c.chunks_exact(4)
-                .map(|q| [q[0], q[1], q[2], q[3]])
-                .collect()
-        };
+        let to_stops =
+            |c: &Vec<f64>| -> Vec<crate::tonemap::Stop> { c.as_chunks::<4>().0.to_vec() };
         if let Some(c) = grads.get("speed").filter(|c| c.len() >= 8) {
             render.color.stops_a = Some(to_stops(c));
         }
