@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (unreleased)
+## 0.1.1
 
 - Fix: *Save PNG…* in Solid and Volumetric mode closed the program; it now
   saves the rendered image.
@@ -10,7 +10,7 @@
   (independent of the still-image setting), frame count; the status line
   shows when an export finishes.
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
 First release.
 
