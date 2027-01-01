@@ -16,7 +16,7 @@ jobs:
     name: Linux (fmt, clippy, all tests on software Vulkan)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.97.0"
@@ -35,7 +35,7 @@ jobs:
     name: Windows (build, clippy, core tests)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.97.0"
